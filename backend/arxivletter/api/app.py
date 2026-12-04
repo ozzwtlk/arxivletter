@@ -11,27 +11,16 @@ from datetime import datetime, timedelta, timezone
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
-from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from arxivletter import __version__
-from arxivletter.api import internal
+from arxivletter.api import internal, library
 from arxivletter.config import REPO_ROOT, settings
 from arxivletter.storage import db
 
 log = logging.getLogger("arxivletter.api")
 ONLINE_S = 180
-
-
-class BookmarkBody(BaseModel):
-    key: str = Field(min_length=1, max_length=12000)
-    paper_id: str = Field(min_length=1, max_length=100)
-    kind: Literal["paper", "question", "gap", "idea"]
-    paper_title: str = Field(max_length=4000)
-    title: str = Field(max_length=4000)
-    text: str = Field(max_length=50000)
-    saved: bool
 
 
 class ActionBody(BaseModel):
@@ -136,6 +125,7 @@ def create_app(start_background: bool = True) -> FastAPI:
 
     app = FastAPI(title="arXivletter", version=__version__, lifespan=lifespan)
     internal.install(app)
+    library.install(app)
 
     # ------------------------------------------------------------ health / observability
     @app.get("/api/health")
@@ -485,20 +475,6 @@ def create_app(start_background: bool = True) -> FastAPI:
                                    for x in m.get("models", [])],
                         "running": [dict(x) for x in running]})
         return out
-
-    @app.get("/api/bookmarks")
-    def bookmarks():
-        return {"items": [dict(r) for r in db.q("SELECT * FROM bookmarks ORDER BY created_at DESC, key")]}
-
-    @app.put("/api/bookmarks")
-    def set_bookmark(body: BookmarkBody):
-        with db.connect() as c:
-            if body.saved:
-                c.execute("INSERT OR IGNORE INTO bookmarks(key,paper_id,kind,paper_title,title,text) VALUES (?,?,?,?,?,?)",
-                          (body.key, body.paper_id, body.kind, body.paper_title, body.title, body.text))
-            else:
-                c.execute("DELETE FROM bookmarks WHERE key=?", (body.key,))
-        return {"saved": body.saved}
 
     @app.get("/api/workers")
     def workers():

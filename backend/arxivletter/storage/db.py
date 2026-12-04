@@ -23,6 +23,21 @@ CREATE TABLE IF NOT EXISTS bookmarks (
   paper_title TEXT NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+-- research workspace: projects group saved items; links connect any two saved items (kind 'note' = own note)
+CREATE TABLE IF NOT EXISTS projects (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, question TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active',        -- active | paused | done
+  notes TEXT NOT NULL DEFAULT '', tasks TEXT NOT NULL DEFAULT '[]',   -- tasks: [{text, done}]
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS project_items (
+  project_id INTEGER NOT NULL, key TEXT NOT NULL, added_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (project_id, key)
+);
+CREATE TABLE IF NOT EXISTS bookmark_links (
+  a TEXT NOT NULL, b TEXT NOT NULL, label TEXT NOT NULL DEFAULT '',   -- a < b (undirected)
+  created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY (a, b)
+);
 
 -- one row per arXiv paper (id without version: 2611.12345 or hep-ph/0601001)
 CREATE TABLE IF NOT EXISTS papers (
@@ -118,8 +133,17 @@ def init(path: Path) -> None:
         c.execute("INSERT OR REPLACE INTO meta(key, value) VALUES ('schema_version', ?)", (str(SCHEMA_VERSION),))
 
 
-def _migrate(c: sqlite3.Connection) -> None:  # columns added after schema v1 go here (see AXIOM's db._COLUMNS)
-    pass
+_COLUMNS = {  # columns added after schema v1: table -> [(name, declaration)]
+    "bookmarks": [("note", "TEXT NOT NULL DEFAULT ''"), ("updated_at", "TEXT")],
+}
+
+
+def _migrate(c: sqlite3.Connection) -> None:
+    for table, cols in _COLUMNS.items():
+        have = {r[1] for r in c.execute(f"PRAGMA table_info({table})").fetchall()}
+        for name, decl in cols:
+            if name not in have:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
 
 
 # ---------------------------------------------------------------- remote mode (worker → server)

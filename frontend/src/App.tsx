@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { BrowserRouter, Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { BookmarksPage, BookmarksProvider } from "./components/Bookmarks";
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { Icon } from "./components/Icon";
+import { LibraryProvider } from "./lib/library";
 import { useTheme } from "./lib/theme";
 import { GapsPage } from "./pages/GapsPage";
 import { Home } from "./pages/Home";
+import { LibraryPage } from "./pages/LibraryPage";
 import { OpsPage } from "./pages/OpsPage";
 import { PaperPage } from "./pages/PaperPage";
+import { ProjectPage } from "./pages/ProjectPage";
 import { SearchPage } from "./pages/SearchPage";
 import { SettingsPage } from "./pages/SettingsPage";
 
@@ -25,7 +27,7 @@ function TopBar() {
       <nav className="topnav">
         <Link to="/" className={is("/") ? "active" : ""}><Icon name="calendar" /> Calendar</Link>
         <Link to="/gaps" className={is("/gaps") ? "active" : ""}><Icon name="bulb" /> Research gaps</Link>
-        <Link to="/bookmarks" className={is("/bookmarks") ? "active" : ""}>Bookmarks</Link>
+        <Link to="/library" className={is("/library") || is("/projects") ? "active" : ""}><Icon name="book" /> Library</Link>
         <Link to="/ops" className={is("/ops") ? "active" : ""}><Icon name="server" /> Operations</Link>
         <Link to="/settings" className={is("/settings") ? "active" : ""}><Icon name="gear" /> Settings</Link>
       </nav>
@@ -43,20 +45,22 @@ function TopBar() {
 export function App() {
   return (
     <BrowserRouter>
-      <BookmarksProvider>
+      <LibraryProvider>
       <TopBar />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/day/:day" element={<Home />} />
         <Route path="/paper/*" element={<PaperPage />} />
         <Route path="/gaps" element={<GapsPage />} />
-        <Route path="/bookmarks" element={<BookmarksPage />} />
+        <Route path="/library" element={<LibraryPage />} />
+        <Route path="/projects/:id" element={<ProjectPage />} />
+        <Route path="/bookmarks" element={<Navigate to="/library" replace />} />
         <Route path="/search" element={<SearchPage />} />
         <Route path="/ops" element={<OpsPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="*" element={<main className="page"><p>Not found. <Link to="/">Calendar</Link></p></main>} />
       </Routes>
-      </BookmarksProvider>
+      </LibraryProvider>
     </BrowserRouter>
   );
 }

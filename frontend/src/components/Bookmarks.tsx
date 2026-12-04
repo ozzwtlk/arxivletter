@@ -1,75 +1,73 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, type Bookmark } from "../api/client";
+import type { Bookmark } from "../api/client";
+import { hasWork, keyId, KINDS, useLibrary } from "../lib/library";
 
-const labels = { paper: "Paper", question: "Author statement", gap: "AI research gap", idea: "AI research idea" };
-const Store = createContext({
-  items: null as Bookmark[] | null, error: "", change: async (_item: Bookmark, _saved: boolean) => {},
-});
-
-export function BookmarksProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<Bookmark[] | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let current = true;
-    api.bookmarks().then(({ items }) => { if (current) setItems(items); },
-      (e) => { if (current) setError(String(e.message ?? e)); });
-    return () => { current = false; };
-  }, []);
-  async function change(item: Bookmark, saved: boolean) {
-    await api.setBookmark(item, saved);
-    setItems((old) => saved ? [item, ...(old ?? []).filter((b) => b.key !== item.key)] : (old ?? []).filter((b) => b.key !== item.key));
-  }
-  return <Store.Provider value={{ items, error, change }}>{children}</Store.Provider>;
-}
-
+/** "Save" toggle for a paper or an item of a paper. Once saved, a menu files it into projects. */
 export function BookmarkButton({ paper, kind = "paper", title, text = "", identity }: {
   paper: { id: string; title: string }; kind?: Bookmark["kind"]; title?: string; text?: string; identity?: string;
 }) {
   const label = title ?? paper.title;
   const key = JSON.stringify([kind, paper.id, kind === "paper" ? "" : identity ?? label]);
-  return <Toggle item={{ key, kind, paper_id: paper.id, paper_title: paper.title, title: label, text }} />;
+  return <SaveToggle item={{ key, kind, paper_id: paper.id, paper_title: paper.title, title: label, text }} />;
 }
 
-function Toggle({ item }: { item: Bookmark }) {
-  const { items, error, change } = useContext(Store);
+function SaveToggle({ item }: { item: Bookmark }) {
+  const { lib, error, byKey, toggle, setMember, newProject } = useLibrary();
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
-  const saved = items?.some((b) => b.key === item.key) ?? false;
-  return <>
-    <button type="button" className="btn btn-quiet btn-sm" aria-pressed={saved}
-      aria-label={`${saved ? "Remove bookmark for" : "Bookmark"} ${labels[item.kind].toLowerCase()}`}
-      title={error || (saved ? "Remove bookmark" : "Save bookmark")}
-      disabled={busy || !items}
-      onClick={async () => {
-        setBusy(true); setFailure("");
-        try { await change(item, !saved); }
-        catch (e) { setFailure(e instanceof Error ? e.message : String(e)); }
-        finally { setBusy(false); }
-      }}>{saved ? "Saved" : "Save"}</button>
-    {failure && <span role="alert" className="small">{failure}</span>}
-  </>;
-}
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  const saved = byKey.get(item.key);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !box.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
 
-export function BookmarksPage() {
-  const { items, error } = useContext(Store);
-  const [kind, setKind] = useState("all");
-  const visible = items?.filter((b) => kind === "all" || b.kind === kind);
-  return <main className="page">
-    <h1>Bookmarks</h1>
-    <label className="field"><span>Show</span><select className="input" value={kind} onChange={(e) => setKind(e.target.value)}>
-      <option value="all">All bookmarks</option>
-      {Object.entries(labels).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-    </select></label>
-    {error ? <p role="alert">{error}</p> : !visible ? <p>Loading…</p> : !visible.length ? <p>No bookmarks here yet.</p> : (
-      <ul className="gap-list" style={{ padding: 0, listStyle: "none" }}>
-        {visible.map((item) => <li key={item.key} className="gi card">
-          <div className="gi-top"><span className="tag">{labels[item.kind]}</span><span className="spacer" /><Toggle item={item} /></div>
-          <h3>{item.title}</h3>
-          {item.text && <p style={{ whiteSpace: "pre-wrap" }}>{item.text}</p>}
-          <Link to={`/paper/${item.paper_id}`}>{item.kind === "paper" ? "Open paper" : item.paper_title} · arXiv:{item.paper_id}</Link>
-        </li>)}
-      </ul>
-    )}
-  </main>;
+  async function run(fn: () => Promise<unknown>) {
+    setBusy(true); setFailure("");
+    try { await fn(); } catch (e) { setFailure(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
+  const kindLabel = KINDS[item.kind].label.toLowerCase();
+  if (!saved) {
+    return <span className="save-wrap">
+      <button type="button" className={`btn btn-quiet btn-sm save-btn kind-${item.kind}`} aria-pressed={false}
+        aria-label={`Bookmark ${kindLabel}`} title={error || "Save to your library"} disabled={busy || !lib}
+        onClick={() => run(() => toggle(item, true))}>Save</button>
+      {failure && <span role="alert" className="small error">{failure}</span>}
+    </span>;
+  }
+  return <span className="save-wrap" ref={box}>
+    <button type="button" className={`btn btn-quiet btn-sm save-btn on kind-${item.kind}`} aria-pressed={true}
+      aria-haspopup="menu" aria-expanded={open} aria-label={`Saved ${kindLabel}: file into projects or remove`}
+      disabled={busy} onClick={() => setOpen((o) => !o)}>
+      Saved{saved.projects.length > 0 && <span className="save-n">· {saved.projects.length}</span>} ▾
+    </button>
+    {open && <div className="save-menu card" role="menu">
+      <div className="eyebrow">Add to project</div>
+      {lib!.projects.filter((p) => p.status !== "done" || saved.projects.includes(p.id)).map((p) =>
+        <label key={p.id} className="check">
+          <input type="checkbox" checked={saved.projects.includes(p.id)} disabled={busy}
+            onChange={(e) => run(() => setMember(p.id, item.key, e.target.checked))} />
+          <span className={`status-dot s-${p.status}`} />{p.name}
+        </label>)}
+      <button type="button" className="link-btn small" disabled={busy} onClick={() => {
+        const name = window.prompt("Name of the new project", item.title.slice(0, 80));
+        if (name?.trim()) run(() => newProject({ name: name.trim(), keys: [item.key] }));
+      }}>＋ Start a new project with this</button>
+      <hr />
+      <Link to={`/library#${keyId(item.key)}`} className="small" onClick={() => setOpen(false)}>Open in library (notes, connections)</Link>
+      <button type="button" className="link-btn small danger" disabled={busy} onClick={() => {
+        if (hasWork(lib, saved) && !window.confirm("This item has your notes, projects or connections. Remove it anyway?")) return;
+        setOpen(false);
+        run(() => toggle(item, false));
+      }}>Remove from library</button>
+    </div>}
+    {failure && <span role="alert" className="small error">{failure}</span>}
+  </span>;
 }

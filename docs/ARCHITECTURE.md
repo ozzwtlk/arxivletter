@@ -65,7 +65,9 @@ backend/arxivletter/
   orchestration/       llm (calls, cache), models (routing), jobs (queue), pipeline (handlers, state machine),
                        scheduler, remote_worker
   api/app.py           JSON API, Prometheus metrics, SPA
-frontend/src/          Calendar home, day view + brief, paper view, research-gap feed, search, operations, settings
+  api/library.py       research workspace: saved items, notes, projects, links
+frontend/src/          Calendar home, day view + brief, paper view, research-gap feed, library + projects, search,
+                       operations, settings
 ```
 
 ## Data model (SQLite, `data/arxivletter.db`)
@@ -74,6 +76,10 @@ frontend/src/          Calendar home, day view + brief, paper view, research-gap
 `paper_events` (calendar: one row per version on its UTC submission day, `new` / `revision`) · `content` (gzip JSON of
 the parsed document per version + provenance) · `analyses` (triage / digest / gaps / changes per version) · `briefs` ·
 `jobs` · `harvests` · `workers` · `llm_cache` · `llm_calls` · `paper_fts` (FTS5 over title, authors, abstract, digest).
+Research workspace: `bookmarks` (saved paper / author statement / AI gap / AI idea, or the user's own note with
+kind `note`; each with a personal `note`) · `projects` (name, research question, status, notebook Markdown, next-step
+tasks) · `project_items` (project ↔ saved item) · `bookmark_links` (undirected labelled connection between two saved
+items). Removing a saved item removes its memberships and links; deleting a project keeps the items.
 `data/papers/<id>/v<n>.src.json.gz`: the source text files (tex/bbl/bib), for `arxivletter reparse`.
 
 ## Ingestion
@@ -157,4 +163,9 @@ every ingredient ("why it's ranked here").
 | POST | `/briefs/{day}` | (re)write the brief |
 | GET/POST/DELETE | `/jobs`, `/jobs/{id}/retry`, `/jobs/retry-failed`, `/jobs/{id}` | queue |
 | GET/POST | `/harvests`, `/harvest`, `/backfill {start,end}`, `/sweep` | ingestion control |
+| GET | `/library` | saved items (with note, project ids), projects, links |
+| PUT/PATCH | `/bookmarks` `{…, saved, project_id?}` · `{key, note? \| title?, text? (own notes)}` | save/remove · annotate |
+| POST | `/notes` `{title, text?, project_id?}` | own note |
+| POST/PATCH/DELETE | `/projects`, `/projects/{id}` | start (optionally with `keys`), edit (name, question, status, notes, tasks), delete |
+| PUT | `/projects/{id}/items` `{key, member}` · `/links` `{a, b, label, linked}` | file into project · connect items |
 | GET/PUT | `/models`, `/routing`, `/profile`, `/settings`, `/usage`, `/workers`, `/topics` | |

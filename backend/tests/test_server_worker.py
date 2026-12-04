@@ -140,3 +140,39 @@ def test_heartbeat_and_workers_endpoint(server):
     assert w["role"] == "server" and w["workers"][0]["name"] == "main-pc" and w["workers"][0]["online"]
     m = httpx.get(server + "/api/models").json()
     assert any(x["id"] == "local" and x["available"] and x["machine"] == "main-pc" for x in m["models"])
+
+
+def test_workspace_projects_notes_links(server):
+    put = lambda path, body: httpx.put(server + path, json=body)  # noqa: E731
+    paper = {"key": "ws-paper", "paper_id": "2611.88888", "kind": "paper", "paper_title": "P", "title": "P", "text": ""}
+    gap = {**paper, "key": "ws-gap", "kind": "gap", "title": "A gap", "text": "Nobody computed X."}
+    for item in (paper, gap):
+        assert put("/api/bookmarks", {**item, "saved": True}).status_code == 200
+
+    # start a project from a gap, add a note to it, annotate and connect items
+    proj = httpx.post(server + "/api/projects", json={"name": "Compute X", "keys": ["ws-gap"]}).json()
+    assert proj["status"] == "active" and proj["item_count"] == 1 and proj["tasks"] == []
+    note = httpx.post(server + "/api/notes", json={"title": "Plan", "text": "Use $\\lambda$", "project_id": proj["id"]}).json()
+    assert note["kind"] == "note" and note["projects"] == [proj["id"]]
+    assert httpx.patch(server + "/api/bookmarks", json={"key": "ws-gap", "note": "promising"}).json()["note"] == "promising"
+    assert httpx.patch(server + "/api/bookmarks", json={"key": "ws-gap", "title": "x"}).status_code == 422
+    assert put("/api/links", {"a": "ws-paper", "b": "ws-gap", "label": "motivates", "linked": True}).status_code == 200
+    assert put("/api/links", {"a": "ws-gap", "b": "ws-gap", "linked": True}).status_code == 422
+    assert put(f"/api/projects/{proj['id']}/items", {"key": "ws-paper", "member": True}).status_code == 200
+    p = httpx.patch(server + f"/api/projects/{proj['id']}",
+                    json={"status": "paused", "notes": "# log", "tasks": [{"text": "read refs", "done": False}]}).json()
+    assert p["status"] == "paused" and p["tasks"][0]["text"] == "read refs" and p["item_count"] == 3
+
+    lib = httpx.get(server + "/api/library").json()
+    assert lib["links"] == [{**lib["links"][0], "a": "ws-gap", "b": "ws-paper", "label": "motivates"}]
+    assert {i["key"]: i["projects"] for i in lib["items"]}["ws-paper"] == [proj["id"]]
+
+    # unsaving removes memberships and links; deleting the project keeps the items
+    put("/api/bookmarks", {**paper, "saved": False})
+    lib = httpx.get(server + "/api/library").json()
+    assert lib["links"] == [] and lib["projects"][0]["item_count"] == 2
+    assert httpx.delete(server + f"/api/projects/{proj['id']}").status_code == 200
+    lib = httpx.get(server + "/api/library").json()
+    assert lib["projects"] == [] and all(i["projects"] == [] for i in lib["items"])
+    for k in ("ws-gap", note["key"]):
+        put("/api/bookmarks", {**gap, "key": k, "saved": False})

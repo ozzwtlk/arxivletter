@@ -37,18 +37,56 @@ const qs = (o: Record<string, string | number | boolean | undefined | null>) => 
   return s ? "?" + s : "";
 };
 
+export type ItemKind = "paper" | "question" | "gap" | "idea" | "note";
+
 export interface Bookmark {
   key: string;
   paper_id: string;
-  kind: "paper" | "question" | "gap" | "idea";
+  kind: ItemKind;
   paper_title: string;
   title: string;
   text: string;
 }
 
+/** A saved item as stored: bookmark + the user's note and project memberships. */
+export interface SavedItem extends Bookmark {
+  note: string;
+  projects: number[];
+  created_at: string;
+  updated_at: string | null;
+}
+
+export interface Task { text: string; done: boolean }
+
+export interface Project {
+  id: number;
+  name: string;
+  question: string;
+  status: "active" | "paused" | "done";
+  notes: string;
+  tasks: Task[];
+  item_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Link { a: string; b: string; label: string; created_at: string }
+
+export interface Library { items: SavedItem[]; projects: Project[]; links: Link[] }
+
 export const api = {
-  bookmarks: () => request<{ items: Bookmark[] }>("/bookmarks"),
-  setBookmark: (item: Bookmark, saved: boolean) => request("/bookmarks", send("PUT", { ...item, saved })),
+  library: () => request<Library>("/library"),
+  setBookmark: (item: Bookmark, saved: boolean, project_id?: number) =>
+    request("/bookmarks", send("PUT", { ...item, saved, project_id })),
+  editItem: (key: string, b: { note?: string; title?: string; text?: string }) =>
+    request<SavedItem>("/bookmarks", send("PATCH", { key, ...b })),
+  newNote: (b: { title: string; text?: string; project_id?: number }) => request<SavedItem>("/notes", send("POST", b)),
+  newProject: (b: { name: string; question?: string; keys?: string[] }) => request<Project>("/projects", send("POST", b)),
+  editProject: (id: number, b: Partial<Pick<Project, "name" | "question" | "status" | "notes" | "tasks">>) =>
+    request<Project>(`/projects/${id}`, send("PATCH", b)),
+  deleteProject: (id: number) => request(`/projects/${id}`, send("DELETE")),
+  setMember: (id: number, key: string, member: boolean) => request(`/projects/${id}/items`, send("PUT", { key, member })),
+  setLink: (a: string, b: string, linked: boolean, label = "") => request("/links", send("PUT", { a, b, label, linked })),
   health: () => request<Health>("/health"),
   calendar: (month?: string) => request<CalendarResponse>("/calendar" + qs({ month })),
   day: (day: string) => request<DayResponse>(`/days/${day}`),
