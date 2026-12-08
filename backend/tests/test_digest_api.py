@@ -101,6 +101,28 @@ def test_light_digest_for_less_relevant_papers(tmp_db, fake_local, sample_doc):
     assert not db.q1("SELECT 1 FROM jobs WHERE kind='gaps'")  # below the premium threshold
 
 
+def test_day_done(tmp_db):
+    from arxivletter.api.app import create_app
+    day = "2026-11-18"
+    path = f"/api/days/{day}"
+    calendar = "/api/calendar?month=2026-11"
+    with TestClient(create_app(start_background=False)) as cl:
+        assert cl.get(path).json()["done"] is False
+        assert cl.get(calendar).json()["done_days"] == []
+        for _ in range(2):  # setting the same state is safe to retry
+            assert cl.put(path + "/done", json={"done": True}).json() == {"day": day, "done": True}
+        assert cl.get("/api/days/2026-11-19").json()["done"] is False
+        assert cl.get("/api/calendar?month=2026-12").json()["done_days"] == []
+        assert cl.put("/api/days/2026-11-31/done", json={"done": True}).status_code == 400
+
+    with TestClient(create_app(start_background=False)) as cl:
+        assert cl.get(path).json()["done"] is True
+        assert cl.get(calendar).json()["done_days"] == [day]
+        assert cl.put(path + "/done", json={"done": False}).json() == {"day": day, "done": False}
+        assert cl.get(path).json()["done"] is False
+        assert cl.get(calendar).json()["done_days"] == []
+
+
 def test_api(tmp_db, fake_local, sample_doc):
     from arxivletter.api.app import create_app
     fake_local(respond)

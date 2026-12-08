@@ -47,6 +47,7 @@ export interface CalendarDay {
 export interface CalendarResponse {
   month: string;
   days: CalendarDay[];
+  done_days: string[];
   months: string[];
   latest_day: string | null;
 }
@@ -63,6 +64,7 @@ export interface Brief {
 
 export interface DayResponse {
   day: string;
+  done: boolean;
   papers: PaperCard[];
   brief: Brief | null;
   brief_status: string | null;

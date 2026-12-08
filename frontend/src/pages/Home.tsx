@@ -96,6 +96,23 @@ export function Home() {
   const dayData = useLoad(() => (day ? api.day(day) : Promise.resolve(null)), [day], (d) =>
     d && d.papers.some((p) => p.status !== "digested") ? 20000 : 60000);
 
+  const [pendingDone, setPendingDone] = useState<{ day: string; done: boolean } | null>(null);
+  const [doneError, setDoneError] = useState<{ day: string; message: string } | null>(null);
+  const dayDone = pendingDone && pendingDone.day === day ? pendingDone.done
+    : dayData.data && dayData.data.day === day ? dayData.data.done : undefined;
+  const setDayDone = async (target: string, done: boolean) => {
+    setPendingDone({ day: target, done });
+    setDoneError(null);
+    try {
+      await api.setDayDone(target, done);
+      await Promise.all([dayData.reload(), cal.reload()]);
+    } catch (e) {
+      setDoneError({ day: target, message: `Could not save Done status: ${e instanceof Error ? e.message : String(e)}` });
+    } finally {
+      setPendingDone(null);
+    }
+  };
+
   const papers = dayData.data?.papers ?? [];
   const topicCounts = useMemo(() => {
     const m = new Map<string, number>();
@@ -128,7 +145,8 @@ export function Home() {
   return (
     <main className="page page-wide home">
       <aside className="home-side">
-        <Calendar month={curMonth} days={cal.data?.days ?? []} selected={day} onMonth={setMonth} onSelect={(d) => nav(`/day/${d}`)} />
+        <Calendar month={curMonth} days={cal.data?.days ?? []} doneDays={cal.data?.done_days ?? []}
+          selected={day} onMonth={setMonth} onSelect={(d) => nav(`/day/${d}`)} />
         <div className="filters card">
           <div className="filter-row">
             <div className="seg" role="group" aria-label="Submission kind">
@@ -177,7 +195,13 @@ export function Home() {
             <div className="day-head">
               <div>
                 <span className="eyebrow">Submitted on (UTC)</span>
-                <h1>{fmtDay(day)}</h1>
+                <div className="day-title">
+                  <h1>{fmtDay(day)}</h1>
+                  <label className="check day-done">
+                    <input type="checkbox" checked={dayDone ?? false} disabled={dayDone === undefined || pendingDone !== null}
+                      onChange={(e) => void setDayDone(day, e.target.checked)} /> Done
+                  </label>
+                </div>
                 {stats && (
                   <p className="muted day-stats">
                     {stats.new} new · {stats.revisions} revisions · <strong>{stats.relevant}</strong> highly relevant · {stats.digested} digested
@@ -192,6 +216,7 @@ export function Home() {
                 </select>
               </div>
             </div>
+            {doneError && doneError.day === day && <p className="error" role="alert">{doneError.message}</p>}
             {dayData.data && (
               <BriefCard brief={dayData.data.brief} papers={papers} day={day} status={dayData.data.brief_status}
                 onMake={async () => { await api.brief(day); dayData.reload(); }} />

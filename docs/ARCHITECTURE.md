@@ -152,8 +152,9 @@ every ingredient ("why it's ranked here").
 | Method | Path | |
 |---|---|---|
 | GET | `/health`, `/metrics` | status; Prometheus text (papers, jobs, model calls/tokens/time, harvest age, workers) |
-| GET | `/calendar?month=YYYY-MM` | per-day new / revisions / relevant / digested / brief |
-| GET | `/days/{day}` | ranked paper cards + brief |
+| GET | `/calendar?month=YYYY-MM` | per-day new / revisions / relevant / digested / brief, plus `done_days` |
+| GET | `/days/{day}` | ranked paper cards + brief + manual `done` status |
+| PUT | `/days/{day}/done` `{done: boolean}` | set or clear the shared reading checkmark for a UTC date |
 | GET | `/papers?q=&topic=&start=&end=&min_relevance=&starred=&sort=` | FTS search / listing |
 | GET | `/papers/{id}` · `/papers/{id}/content[?version]` | detail with all analyses, provenance, jobs · parsed text |
 | POST | `/papers` `{id}` | add a paper by id (arXiv API) |

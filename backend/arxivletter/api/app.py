@@ -6,7 +6,7 @@ import json
 import logging
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, PlainTextResponse
@@ -26,6 +26,10 @@ ONLINE_S = 180
 class ActionBody(BaseModel):
     action: str
     note: str | None = None
+
+
+class DayDoneBody(BaseModel):
+    done: bool
 
 
 class ProcessBody(BaseModel):
@@ -103,6 +107,15 @@ def _today() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+def _validate_day(day: str) -> None:
+    try:
+        if date.fromisoformat(day).isoformat() == day:
+            return
+    except ValueError:
+        pass
+    raise HTTPException(400, "day must be a valid YYYY-MM-DD date")
+
+
 def create_app(start_background: bool = True) -> FastAPI:
     role = internal.role()
 
@@ -178,13 +191,14 @@ def create_app(start_background: bool = True) -> FastAPI:
                        WHERE e.day LIKE ? AND p.hidden=0 GROUP BY e.day ORDER BY e.day""", (thr, month + "%"))
         briefs = {r["day"] for r in db.q("SELECT day FROM briefs WHERE day LIKE ?", (month + "%",))}
         months = [r["m"] for r in db.q("SELECT DISTINCT substr(day,1,7) m FROM paper_events ORDER BY m")]
+        done_days = [r["day"] for r in db.q("SELECT day FROM done_days WHERE day LIKE ? ORDER BY day", (month + "%",))]
         return {"month": month, "days": [dict(r, has_brief=r["day"] in briefs) for r in rows], "months": months,
+                "done_days": done_days,
                 "latest_day": (db.q1("SELECT MAX(day) d FROM paper_events WHERE kind='new'") or {"d": None})["d"]}
 
     @app.get("/api/days/{day}")
     def day_view(day: str, include_revisions: bool = True):
-        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
-            raise HTTPException(400, "day must be YYYY-MM-DD")
+        _validate_day(day)
         rows = db.q("SELECT p.*, e.kind AS ekind, e.version AS eversion FROM paper_events e JOIN papers p "
                     "ON p.id=e.paper_id WHERE e.day=?" + ("" if include_revisions else " AND e.kind='new'")
                     + " ORDER BY p.relevance DESC", (day,))
@@ -199,7 +213,18 @@ def create_app(start_background: bool = True) -> FastAPI:
         brief = dict(json.loads(b["data"]), created_at=b["created_at"]) if b else None
         brief_job = db.q1("SELECT status FROM jobs WHERE kind='brief' AND target=? ORDER BY created_at DESC LIMIT 1", (day,))
         return {"day": day, "papers": _cards(uniq, events), "brief": brief,
-                "brief_status": brief_job["status"] if brief_job else None}
+                "brief_status": brief_job["status"] if brief_job else None,
+                "done": db.q1("SELECT 1 FROM done_days WHERE day=?", (day,)) is not None}
+
+    @app.put("/api/days/{day}/done")
+    def set_day_done(day: str, body: DayDoneBody):
+        _validate_day(day)
+        with db.connect() as c:
+            if body.done:
+                c.execute("INSERT OR IGNORE INTO done_days(day) VALUES (?)", (day,))
+            else:
+                c.execute("DELETE FROM done_days WHERE day=?", (day,))
+        return {"day": day, "done": body.done}
 
     # ------------------------------------------------------------ search / listing
     @app.get("/api/papers")

@@ -90,6 +90,7 @@ export const api = {
   health: () => request<Health>("/health"),
   calendar: (month?: string) => request<CalendarResponse>("/calendar" + qs({ month })),
   day: (day: string) => request<DayResponse>(`/days/${day}`),
+  setDayDone: (day: string, done: boolean) => request<Pick<DayResponse, "day" | "done">>(`/days/${day}/done`, send("PUT", { done })),
   papers: (o: { q?: string; topic?: string; start?: string; end?: string; min_relevance?: number; starred?: boolean; limit?: number; offset?: number; sort?: string }) =>
     request<{ total: number; papers: PaperCard[] }>("/papers" + qs(o)),
   paper: (id: string) => request<PaperDetail>(`/papers/${id}`),
