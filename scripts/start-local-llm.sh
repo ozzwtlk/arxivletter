@@ -1,19 +1,32 @@
 #!/usr/bin/env bash
-# Launch the local Qwen3.6-35B-A3B model (same as AXIOM: one server can serve both apps) via llama.cpp (Vulkan) as an OpenAI-compatible server.
-# Override with env vars: ARXIVLETTER_LLAMA_DIR, ARXIVLETTER_MODEL, ARXIVLETTER_LLM_PORT, ARXIVLETTER_LLM_CTX, ARXIVLETTER_LLM_PARALLEL
+# Launch Qwen4-35B-A3B via llama.cpp (Vulkan); one server can serve both arXivletter and AXIOM.
 set -euo pipefail
-LLAMA_DIR="${ARXIVLETTER_LLAMA_DIR:-$HOME/.local/opt/llama.cpp-b12490/llama-b12490}"
-MODEL="${ARXIVLETTER_MODEL:-$HOME/.local/share/llm/models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf}"
+LLAMA_DIR="${ARXIVLETTER_LLAMA_DIR:-$HOME/.local/opt/llama.cpp-b13024/llama-b13024}"
+MODEL_DIR="$HOME/.local/share/llm/models/Qwen4-35B-A3B"
+DEFAULT_MODEL="$MODEL_DIR/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+MODEL="${ARXIVLETTER_MODEL:-$DEFAULT_MODEL}"
 PORT="${ARXIVLETTER_LLM_PORT:-8081}"
 CTX="${ARXIVLETTER_LLM_CTX:-32768}"
 PAR="${ARXIVLETTER_LLM_PARALLEL:-2}"
-MMPROJ="${ARXIVLETTER_MMPROJ:-$HOME/.local/share/llm/models/mmproj-Qwen3.6-35B-A3B-F16.gguf}"
-# --check: is a local model installed on this machine? (used by `./axiom worker`; a laptop without one skips it)
-if [[ "${1:-}" == "--check" ]]; then
-  [[ -x "$LLAMA_DIR/llama-server" && -f "$MODEL" ]]
-  exit $?
-fi
+ALIAS="${ARXIVLETTER_LOCAL_MODEL:-qwen4-35b-a3b-q4kxl}"
+MMPROJ="${ARXIVLETTER_MMPROJ:-}"
 EXTRA=()
-[ -f "$MMPROJ" ] && EXTRA+=(--mmproj "$MMPROJ")
+if [[ "$MODEL" == "$DEFAULT_MODEL" ]]; then
+  MMPROJ="${MMPROJ:-$MODEL_DIR/mmproj-F16.gguf}"
+  # Keep the large per-layer token table on the CPU/SSD; leave VRAM for active weights and context.
+  EXTRA+=(--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU)
+fi
+installed() {
+  [[ -x "$LLAMA_DIR/llama-server" && -f "$MODEL" ]] || return 1
+  [[ "$MODEL" != "$DEFAULT_MODEL" || -f "${MODEL/-00001-of-/-00002-of-}" ]] || return 1
+  [[ -z "$MMPROJ" || -f "$MMPROJ" ]]
+}
+# `./arxivletter worker` skips local startup on machines without the model.
+if [[ "${1:-}" == "--check" ]]; then
+  installed
+  exit
+fi
+installed || { echo 'Local model files incomplete. Check ARXIVLETTER_MODEL, ARXIVLETTER_LLAMA_DIR, and ARXIVLETTER_MMPROJ.' >&2; exit 1; }
+[[ -z "$MMPROJ" ]] || EXTRA+=(--mmproj "$MMPROJ")
 exec "$LLAMA_DIR/llama-server" -m "$MODEL" --host 127.0.0.1 --port "$PORT" \
-  -c "$CTX" -np "$PAR" --fit on -fa on --jinja --alias qwen3.6-35b-a3b-q4kxl "${EXTRA[@]}" "$@"
+  -c "$CTX" -np "$PAR" --fit on -fa on --jinja --alias "$ALIAS" "${EXTRA[@]}" "$@"

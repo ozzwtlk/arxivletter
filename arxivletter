@@ -81,7 +81,7 @@ cmd_start() {
   if llm_up; then
     say "Local model already running on :${LLM_PORT}"
   elif [[ -x "$ROOT/scripts/start-local-llm.sh" ]]; then
-    say "Starting the local model (first start loads ~20 GB, takes a minute)…"
+    say "Starting the local model (this may take a minute)…"
     start_bg llm "$LOGS/llm.log" "$ROOT/scripts/start-local-llm.sh"
     wait_for llm_up 300 "the local model" "$LOGS/llm.log" \
       || warn "continuing without the local model: harvesting and reading work, digests wait for a model"

@@ -28,7 +28,8 @@ always-on **server** (Raspberry Pi, Docker) and **computing machines** (your PC 
 ```
 
 Requirements: `uv`, `pnpm`, a local OpenAI-compatible model server (`scripts/start-local-llm.sh` starts llama.cpp with
-Qwen3.6-35B-A3B exactly like AXIOM; an already running one is reused). Optional: `claude` / `codex` CLIs signed in, or
+Qwen4-35B-A3B using the same model files and llama.cpp build as AXIOM; an already running server is reused).
+If port 8081 is serving an older model, stop that server before starting Qwen4. Optional: `claude` / `codex` CLIs signed in, or
 `ANTHROPIC_API_KEY` / `OPENAI_API_KEY`, for the premium analyses.
 
 On start the scheduler harvests the last three days of hep-ph and hep-th via OAI-PMH, downloads and parses the sources,

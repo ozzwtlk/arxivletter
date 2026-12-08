@@ -128,6 +128,12 @@ The worker reports its models (local model reachable? `claude` / `codex` signed 
 whose model it has. Triage and digests need the local model (or whatever you route them to in Settings); gaps and
 briefs use the best premium model (`ARXIVLETTER_PREMIUM_ORDER`) and fall back to the local model.
 
+Qwen4-35B-A3B runs on the worker, not the server. When upgrading an existing worker, update any explicit
+`ARXIVLETTER_LOCAL_MODEL` override in `.arxivletter-worker.env` to `qwen4-35b-a3b-q4kxl` (or remove it to use the
+new default). Check `curl -fsS http://127.0.0.1:8081/v1/models`: if the shared llama.cpp server is still serving
+Qwen3.6, switch it to Qwen4 before restarting the worker. On the server, Settings shows the model reported by the
+online worker.
+
 * To run two local jobs alongside up to ten premium calls, set `ARXIVLETTER_LLM_WORKERS=2`,
   `ARXIVLETTER_LOCAL_CONCURRENCY=2`, `ARXIVLETTER_PREMIUM_WORKERS=10`, and `ARXIVLETTER_PREMIUM_CONCURRENCY=10`
   in `.arxivletter-worker.env` and restart the worker. Choose the premium provider in Settings. These are

@@ -62,7 +62,7 @@ class Settings:
 
     # ---- models (same conventions as AXIOM: local llama.cpp server, subscription CLIs, optional paid APIs)
     local_llm_url: str = field(default_factory=lambda: _env("LOCAL_LLM_URL", "http://127.0.0.1:8081/v1"))
-    local_model_name: str = field(default_factory=lambda: _env("LOCAL_MODEL", "qwen3.6-35b-a3b-q4kxl"))
+    local_model_name: str = field(default_factory=lambda: _env("LOCAL_MODEL", "qwen4-35b-a3b-q4kxl"))
     local_ctx_tokens: int = field(default_factory=lambda: int(_env("LOCAL_CTX", "16384")))  # per llama.cpp slot
     local_concurrency: int = field(default_factory=lambda: int(_env("LOCAL_CONCURRENCY", "2")))
     local_is_llamacpp: bool = field(default_factory=lambda: _bool("LOCAL_LLAMACPP", True))
